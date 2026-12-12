@@ -22,7 +22,10 @@ Instead of requiring a single powerful machine, BloomBee splits a model's transf
 </p>
 
 ## News
-
+- `2026/11/01`: Optimize backward passes and add standard LoRA training (PR [#72](../../pull/72) by @JiuChen0).
+- `2026/10/22`: Fix prompt-tuning training bugs with transformers>=5 (PR [#70](../../pull/70) by @tanish-malekar).
+- `2026/10/20`: Add distributed inference support for Nemotron-H and GLM-4.7-Flash (PR [#69](../../pull/69) by @puriaman).
+- `2026/10/12`: Fix long-context RoPE, GQA cache layouts, and Falcon generation (PR [#68](../../pull/68) by @JiuChen0).
 - `2026/09/06`: Support GPT-OSS and Gemma 4 compatibility (PR [#64](...) by @JiuChen0).
 - `2026/08/30`: Add DeepSeek-V3 support for BloomBee (PR [#63](...) by @syj-7).
 - `2026/08/04`: Add the EAGLE-2 speculative drafter runtime (PR [#57](...) by @XinRanZh).
@@ -107,6 +110,7 @@ A **Distributed Hash Table (DHT)** keeps track of which server hosts which layer
 | **Falcon** | `tiiuae/falcon-7b`, `tiiuae/falcon-40b` |
 | **Mixtral** | `mistralai/Mixtral-8x7B-v0.1` |
 | **Qwen3** | `Qwen/Qwen3-0.6B`, `Qwen/Qwen3-4B`, `Qwen/Qwen3-14B` |
+| **SmolLM3** | `HuggingFaceTB/SmolLM3-3B` |
 | **Gemma-4** | `google/gemma-4-31B-it` |
 | **GPT-OSS** | `openai/gpt-oss-20b` |
 | **DeepSeek V3** | `unsloth/DeepSeek-V3-bf16` |
