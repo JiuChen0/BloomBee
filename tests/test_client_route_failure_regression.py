@@ -246,3 +246,23 @@ def test_max_throughput_waits_for_route_state_lock():
     assert not worker.is_alive()
     assert errors == []
     assert finished.is_set()
+
+
+@pytest.mark.parametrize("state", [ServerState.JOINING, ServerState.OFFLINE])
+def test_failure_refreshes_when_cached_replacement_is_not_yet_routable(state):
+    result = manager()
+    other = server()
+    other.state = state
+    result.state.sequence_info.update_(snapshot(
+        {"gone": server(), "spare": other}, {"gone": server(), "spare": other}
+    ))
+    requests = []
+    result.update = lambda *, wait: requests.append(wait)
+    result.on_request_failure("gone")
+    assert not result.ready.is_set()
+    assert requests == [False]
+    assert not any(result.state.sequence_info.spans_containing_block)
+    result.state.sequence_info.update_(snapshot({"spare": server()}, {"spare": server()}))
+    result.ready.set()
+    for spans in routes(result).values():
+        assert [s.peer_id for s in spans] == ["spare"]

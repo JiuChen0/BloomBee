@@ -417,7 +417,8 @@ class RemoteSequenceManager:
                 logger.debug(f"Peer {peer_id} did not respond, banning it temporarily")
                 self.state.banned_peers.register_failure(peer_id)
             self.state.sequence_info.remove_peer_(peer_id)
-            should_update = any(not info.servers for info in self.state.sequence_info.block_infos)
+            # The DHT can also contain JOINING or OFFLINE peers. Only an online span covers a block.
+            should_update = any(not spans for spans in self.state.sequence_info.spans_containing_block)
             if should_update:
                 self.ready.clear()
                 self.update(wait=False)

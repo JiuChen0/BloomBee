@@ -17,6 +17,7 @@ class ConnectedSession:
         self.closed = closed
         self.history = None
         self.next_session = None
+        self.stepped = False
 
     def __enter__(self):
         return self
@@ -26,6 +27,7 @@ class ConnectedSession:
         return None
 
     def step(self, inputs, _prompts, _hypo_ids, *_args, **_kwargs):
+        self.stepped = True
         return inputs, None
 
 
