@@ -9,6 +9,7 @@ from transformers.models.llama import LlamaForCausalLM, LlamaForSequenceClassifi
 
 from bloombee.client.from_pretrained import FromPretrainedMixin
 from bloombee.client.lm_head import LMHead
+from bloombee.client.prompt_cache import generation_cache_length, prompt_prefix_length
 from bloombee.client.ptune import PTuneMixin
 from bloombee.client.remote_generation import RemoteGenerationMixin, RemotePastKeyValues
 from bloombee.client.remote_sequential import RemoteSequential
@@ -111,8 +112,12 @@ class DistributedLlamaModel(FromPretrainedMixin, PTuneMixin, LlamaModel):
         # rather than the length of the current hidden-state window. During
         # decode that window is usually 1; resetting seen_tokens to 1 makes HF
         # resend old tokens and corrupts target-only greedy decoding.
+        # Prompt tokens are in that remote position but not in input_ids.
+        # Counting them makes the next step look fully cached, so it replays
+        # the user prompt and can exceed the reserved session length.
         session_position = getattr(self.layers, "position", 0)
-        past_key_values.update_seen(int(session_position) if session_position else hidden_states.size(1))
+        seen = int(session_position) if session_position else int(hidden_states.size(1))
+        past_key_values.update_seen(generation_cache_length(seen, prompt_prefix_length(self.config)))
 
         # Remove prefix
         if use_prompts:

@@ -26,6 +26,7 @@ from transformers.models.gemma4.modeling_gemma4 import (
 
 from bloombee.client.from_pretrained import FromPretrainedMixin
 from bloombee.client.lm_head import LMHead
+from bloombee.client.prompt_cache import generation_cache_length, prompt_prefix_length
 from bloombee.client.ptune import PTuneMixin
 from bloombee.client.remote_generation import RemoteGenerationMixin, RemotePastKeyValues
 from bloombee.client.remote_sequential import RemoteSequential
@@ -181,7 +182,13 @@ class DistributedGemma4Model(DefaultRevisionMixin, FromPretrainedMixin, PTuneMix
 
         if not isinstance(past_key_values, RemotePastKeyValues):
             past_key_values = RemotePastKeyValues()
-        past_key_values.advance_seen(hidden_states.size(1))
+        # hidden_states still includes the prompt prefix on the first step.
+        past_key_values.advance_seen(
+            generation_cache_length(
+                int(hidden_states.size(1)),
+                prompt_prefix_length(self.config) if use_prompts else 0,
+            )
+        )
 
         hidden_states = self.layers(
             hidden_states,

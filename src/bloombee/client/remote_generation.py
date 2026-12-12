@@ -12,6 +12,7 @@ from transformers.cache_utils import Cache, DynamicCache
 from transformers.generation.utils import ModelOutput
 
 from bloombee.client.inference_session import InferenceSession
+from bloombee.client.prompt_cache import generation_cache_length, prompt_prefix_length
 from bloombee.client.remote_sequential import RemoteSequential
 from bloombee.utils.cache_compat import init_cache_base
 from bloombee.utils.misc import DUMMY, docstring_from
@@ -198,7 +199,12 @@ class RemoteGenerationMixin(_SkipTokensMixin):
             # Transformers 5 no longer defines this flag on all model classes.
             if getattr(self, "_supports_cache_class", True) and "past_key_values" not in kwargs:
                 past_key_values = RemotePastKeyValues()
-                past_key_values.update_seen(session.position)
+                # Session position counts prompt-tuning prefix tokens that are
+                # not in input_ids. Reporting them makes the first step of a
+                # resumed generate skip cropping and replay the user prompt.
+                past_key_values.update_seen(
+                    generation_cache_length(session.position, prompt_prefix_length(self.transformer.config))
+                )
                 kwargs["past_key_values"] = past_key_values
 
             result = super().generate(inputs, *args, **kwargs)

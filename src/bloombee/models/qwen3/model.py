@@ -23,6 +23,7 @@ except ImportError:
 
 from bloombee.client.from_pretrained import FromPretrainedMixin
 from bloombee.client.lm_head import LMHead
+from bloombee.client.prompt_cache import generation_cache_length, prompt_prefix_length
 from bloombee.client.ptune import PTuneMixin
 from bloombee.client.remote_generation import RemoteGenerationMixin, RemotePastKeyValues
 from bloombee.client.remote_sequential import RemoteSequential
@@ -110,7 +111,14 @@ class DistributedQwen3Model(DefaultRevisionMixin, FromPretrainedMixin, PTuneMixi
 
         if not isinstance(past_key_values, RemotePastKeyValues):
             past_key_values = RemotePastKeyValues()
-        past_key_values.advance_seen(hidden_states.size(1))
+        # hidden_states still includes the prompt prefix on the first step.
+        # Only that step may subtract it; later steps are shorter than the prefix.
+        past_key_values.advance_seen(
+            generation_cache_length(
+                int(hidden_states.size(1)),
+                prompt_prefix_length(self.config) if use_prompts else 0,
+            )
+        )
 
         hidden_states = self.layers(
             hidden_states,
