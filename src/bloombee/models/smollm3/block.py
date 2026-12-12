@@ -34,15 +34,17 @@ class WrappedSmolLM3Block(SmolLM3DecoderLayer):
             self.self_attn.num_key_value_heads = config.num_key_value_heads
 
     def _apply(self, fn, recurse=True):
-        # Keep rotary inv_freq buffers in fp32 across .to(dtype=fp16/bf16) calls
-        # (same reason as WrappedQwen3Block: fp16 inv_freq corrupts positions).
-        out = super()._apply(fn, recurse=recurse)
+        # Save the frequencies before casting. Converting the rounded fp16/bf16
+        # buffers back to float32 would permanently change the rotation angles.
         rot = getattr(self, "_rotary_emb", None)
-        if rot is not None:
-            for name in ("inv_freq", "original_inv_freq"):
-                buf = getattr(rot, name, None)
-                if buf is not None and buf.is_floating_point() and buf.dtype != torch.float32:
-                    rot.register_buffer(name, buf.float(), persistent=False)
+        buffers = {
+            name: buf
+            for name in ("inv_freq", "original_inv_freq")
+            if (buf := getattr(rot, name, None)) is not None and buf.is_floating_point()
+        }
+        out = super()._apply(fn, recurse=recurse)
+        for name, buf in buffers.items():
+            setattr(rot, name, buf.to(device=getattr(rot, name).device, dtype=torch.float32))
         return out
 
     def _sliding_window_mask(self, seq_length: int, past_length: int, like: torch.Tensor) -> torch.Tensor:

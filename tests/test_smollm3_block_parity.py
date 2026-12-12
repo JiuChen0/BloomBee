@@ -91,10 +91,17 @@ def test_kv_contract(seq_len):
     assert pv.shape == (2 * cfg.num_key_value_heads, seq_len, _head_dim(cfg))
 
 
-def test_rotary_inv_freq_stays_fp32_under_fp16_cast():
-    block = WrappedSmolLM3Block(_make_config(), layer_idx=0).eval()
-    block.to(torch.float16)
-    assert block._rotary_emb.inv_freq.dtype == torch.float32
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_rotary_frequencies_survive_dtype_conversion(dtype):
+    block = WrappedSmolLM3Block(_make_config(), layer_idx=0)
+    rotary = block._rotary_emb
+    original = {"inv_freq": rotary.inv_freq.clone()}
+    if getattr(rotary, "original_inv_freq", None) is not None:
+        original["original_inv_freq"] = rotary.original_inv_freq.clone()
+    block.to(dtype=dtype)
+    assert next(block.parameters()).dtype == dtype
+    for name, expected in original.items():
+        torch.testing.assert_close(getattr(rotary, name), expected, rtol=0, atol=0)
 
 
 @pytest.mark.parametrize("sliding", [False, True])
