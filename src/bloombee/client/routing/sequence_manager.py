@@ -114,7 +114,11 @@ class RemoteSequenceManager:
         apply_p2p_max_msg_size(state.p2p, config.p2p_max_msg_size)
 
         if _shared_resources is None:
-            _shared_resources = _SharedSequenceManagerResources(owns_dht=created_dht, owns_p2p=created_p2p)
+            # Hivemind caches the local replica on the DHT. Independent managers using
+            # a caller's DHT can share it even without sharing a SequenceManagerState.
+            _shared_resources = _SharedSequenceManagerResources(
+                owns_dht=created_dht, owns_p2p=created_dht and created_p2p
+            )
         else:
             with _shared_resources.lock:
                 _shared_resources.refcount += 1
