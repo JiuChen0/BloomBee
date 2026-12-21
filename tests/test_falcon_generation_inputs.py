@@ -32,7 +32,7 @@ def test_falcon_pretrimmed_prompt_keeps_every_uncached_token(batch, alibi, suffi
         suffix, past_key_values=cache, attention_mask=mask, use_cache=True
     )
     torch.testing.assert_close(prepared["input_ids"], suffix)
-    assert prepared["past_key_values"] is cache
+    assert prepared.get("cache", prepared.get("past_key_values")) is cache
     assert prepared["use_cache"] is True
     torch.testing.assert_close(prepared["attention_mask"], mask)
     if alibi:

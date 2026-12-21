@@ -27,6 +27,48 @@ _CACHE_INIT_PARAMS = inspect.signature(Cache.__init__).parameters
 _CACHE_USES_LAYER_API = "layers" in _CACHE_INIT_PARAMS
 
 
+def resolve_remote_cache(past_key_values=None, cache=None, kwargs=None):
+    """Accept Transformers 5.24+ ``cache`` and the older ``past_key_values`` name.
+
+    Transformers 5.24 renamed the generation/forward cache argument to ``cache``.
+    BloomBee distributed forwards still use ``past_key_values`` internally, so
+    callers may pass either name. Passing two different objects is rejected.
+    """
+    if kwargs:
+        if cache is None:
+            cache = kwargs.get("cache")
+        if past_key_values is None:
+            past_key_values = kwargs.get("past_key_values")
+    if past_key_values is not None and cache is not None and past_key_values is not cache:
+        raise ValueError("You cannot specify both `cache` and `past_key_values`. Use `cache` only.")
+    return past_key_values if past_key_values is not None else cache
+
+
+def generation_uses_cache_kwarg() -> bool:
+    """True when the installed Transformers generate path names the cache ``cache``."""
+    try:
+        from transformers.generation import utils as generation_utils
+
+        names = getattr(generation_utils, "ALL_CACHE_NAMES", None)
+        if names:
+            return names[0] == "cache"
+    except Exception:
+        pass
+    try:
+        from transformers.generation.utils import GenerationMixin
+
+        return "cache" in inspect.signature(GenerationMixin.prepare_inputs_for_generation).parameters
+    except Exception:
+        return False
+
+
+def generation_cache_model_inputs(cache_obj) -> dict:
+    """Return the generate() model-input key expected by the installed Transformers."""
+    if generation_uses_cache_kwarg():
+        return {"cache": cache_obj}
+    return {"past_key_values": cache_obj}
+
+
 def init_cache_base(cache: Cache) -> None:
     """Call Cache.__init__ in a way that works on both tf 4.x and 5.x."""
     if _CACHE_USES_LAYER_API:

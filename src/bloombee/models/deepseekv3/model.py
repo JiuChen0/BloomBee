@@ -17,6 +17,7 @@ from bloombee.client.remote_generation import RemoteGenerationMixin, RemotePastK
 from bloombee.client.remote_sequential import RemoteSequential
 from bloombee.models.deepseekv3.config import DistributedDeepseekV3Config
 from bloombee.utils.auto_config import DefaultRevisionMixin
+from bloombee.utils.cache_compat import resolve_remote_cache
 from bloombee.utils.hivemind_compat import DHT, get_logger
 
 logger = get_logger(__name__)
@@ -57,7 +58,9 @@ class DistributedDeepseekV3Model(DefaultRevisionMixin, FromPretrainedMixin, PTun
             output_router_logits: Optional[bool] = None,
             return_dict: Optional[bool] = None,
             cache_position: Optional[torch.LongTensor] = None,
+            cache: Optional[RemotePastKeyValues] = None,
         ):
+            past_key_values = resolve_remote_cache(past_key_values, cache)
             if input_ids is not None and inputs_embeds is not None:
                 raise ValueError("You cannot specify both input_ids and inputs_embeds at the same time")
             elif input_ids is not None:

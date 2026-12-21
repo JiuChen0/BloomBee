@@ -28,6 +28,7 @@ from bloombee.client.remote_generation import RemoteGenerationMixin, RemotePastK
 from bloombee.client.remote_sequential import RemoteSequential
 from bloombee.models.qwen3.config import DistributedQwen3Config
 from bloombee.utils.auto_config import DefaultRevisionMixin
+from bloombee.utils.cache_compat import generation_cache_model_inputs, resolve_remote_cache
 
 logger = get_logger(__name__)
 
@@ -68,7 +69,9 @@ class DistributedQwen3Model(DefaultRevisionMixin, FromPretrainedMixin, PTuneMixi
         output_hidden_states: Optional[bool] = None,
         return_dict: Optional[bool] = None,
         cache_position: Optional[torch.LongTensor] = None,
+        cache: Optional[RemotePastKeyValues] = None,
     ):
+        past_key_values = resolve_remote_cache(past_key_values, cache)
         if input_ids is not None and inputs_embeds is not None:
             raise ValueError("You cannot specify both input_ids and inputs_embeds at the same time")
         elif input_ids is not None:
@@ -164,8 +167,9 @@ class DistributedQwen3ForCausalLM(FromPretrainedMixin, RemoteGenerationMixin, _B
         self.post_init()
 
     def prepare_inputs_for_generation(
-        self, input_ids, past_key_values=None, attention_mask=None, inputs_embeds=None, **kwargs
+        self, input_ids, past_key_values=None, attention_mask=None, inputs_embeds=None, cache=None, **kwargs
     ) -> dict:
+        past_key_values = resolve_remote_cache(past_key_values, cache, kwargs)
         # Ported from DistributedLlamaForCausalLM. Without this override,
         # TF 5.x's default prepare_inputs_for_generation re-does prefill-shaped
         # work every step (seen on A100 as 881 ms/step on Qwen3-14B while
@@ -214,9 +218,9 @@ class DistributedQwen3ForCausalLM(FromPretrainedMixin, RemoteGenerationMixin, _B
         model_inputs.update(
             {
                 "position_ids": position_ids,
-                "past_key_values": past_key_values,
                 "use_cache": kwargs.get("use_cache"),
                 "attention_mask": attention_mask,
+                **generation_cache_model_inputs(past_key_values),
             }
         )
         return model_inputs
