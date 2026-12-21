@@ -13,7 +13,7 @@ from transformers.generation.utils import ModelOutput
 
 from bloombee.client.inference_session import InferenceSession
 from bloombee.client.remote_sequential import RemoteSequential
-from bloombee.utils.cache_compat import init_cache_base
+from bloombee.utils.cache_compat import generation_uses_cache_kwarg, init_cache_base
 from bloombee.utils.misc import DUMMY, docstring_from
 
 logger = get_logger(__name__)
@@ -196,10 +196,17 @@ class RemoteGenerationMixin(_SkipTokensMixin):
                 _skipped_tokens.set(max(0, n_prev_tokens - 1))
 
             # Transformers 5 no longer defines this flag on all model classes.
-            if getattr(self, "_supports_cache_class", True) and "past_key_values" not in kwargs:
+            if (
+                getattr(self, "_supports_cache_class", True)
+                and "past_key_values" not in kwargs
+                and "cache" not in kwargs
+            ):
                 past_key_values = RemotePastKeyValues()
                 past_key_values.update_seen(session.position)
-                kwargs["past_key_values"] = past_key_values
+                if generation_uses_cache_kwarg():
+                    kwargs["cache"] = past_key_values
+                else:
+                    kwargs["past_key_values"] = past_key_values
 
             result = super().generate(inputs, *args, **kwargs)
 

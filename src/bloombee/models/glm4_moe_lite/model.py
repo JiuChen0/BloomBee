@@ -2,7 +2,7 @@ from typing import Optional
 
 import torch
 import torch.nn as nn
-from transformers.modeling_outputs import BaseModelOutputWithPast
+from transformers.modeling_outputs import MoeModelOutputWithPast
 from transformers.models.glm4_moe_lite.modeling_glm4_moe_lite import (
     Glm4MoeLiteForCausalLM,
     Glm4MoeLiteModel,
@@ -20,6 +20,7 @@ from bloombee.client.remote_generation import (
 from bloombee.client.remote_sequential import RemoteSequential
 from bloombee.models.glm4_moe_lite.config import DistributedGlm4MoeLiteConfig
 from bloombee.utils.auto_config import DefaultRevisionMixin
+from bloombee.utils.cache_compat import resolve_remote_cache
 from bloombee.utils.hivemind_compat import DHT
 
 
@@ -79,8 +80,10 @@ class DistributedGlm4MoeLiteModel(
         output_hidden_states: Optional[bool] = None,
         return_dict: Optional[bool] = None,
         cache_position: Optional[torch.LongTensor] = None,
+        cache: Optional[RemotePastKeyValues] = None,
         **kwargs,
     ):
+        past_key_values = resolve_remote_cache(past_key_values, cache, kwargs)
         if input_ids is not None and inputs_embeds is not None:
             raise ValueError(
                 "You cannot specify both input_ids and inputs_embeds"
@@ -149,7 +152,7 @@ class DistributedGlm4MoeLiteModel(
         hidden_states = self.norm(hidden_states)
         hidden_states = hidden_states.view(output_shape)
 
-        return BaseModelOutputWithPast(
+        return MoeModelOutputWithPast(
             last_hidden_state=hidden_states,
             past_key_values=past_key_values,
             hidden_states=None,

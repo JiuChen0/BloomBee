@@ -18,6 +18,7 @@ from bloombee.client.remote_generation import RemoteGenerationMixin, RemotePastK
 from bloombee.client.remote_sequential import RemoteSequential
 from bloombee.models.falcon.config import DistributedFalconConfig
 from bloombee.utils.auto_config import DefaultRevisionMixin
+from bloombee.utils.cache_compat import generation_cache_model_inputs, resolve_remote_cache
 from bloombee.utils.hivemind_compat import DHT, get_logger
 
 logger = get_logger(__name__)
@@ -57,7 +58,9 @@ class DistributedFalconModel(DefaultRevisionMixin, FromPretrainedMixin, PTuneMix
         output_attentions: Optional[bool] = None,
         output_hidden_states: Optional[bool] = None,
         return_dict: Optional[bool] = None,
+        cache: Optional[RemotePastKeyValues] = None,
     ):
+        past_key_values = resolve_remote_cache(past_key_values, cache)
         if input_ids is not None and inputs_embeds is not None:
             raise ValueError("You cannot specify both input_ids and inputs_embeds at the same time")
         elif input_ids is not None:
@@ -141,8 +144,9 @@ class DistributedFalconForCausalLM(DefaultRevisionMixin, FromPretrainedMixin, Re
         self.post_init()
 
     def prepare_inputs_for_generation(
-        self, input_ids, past_key_values=None, attention_mask=None, inputs_embeds=None, **kwargs
+        self, input_ids, past_key_values=None, attention_mask=None, inputs_embeds=None, cache=None, **kwargs
     ) -> dict:
+        past_key_values = resolve_remote_cache(past_key_values, cache, kwargs)
         # BloomBee's RemotePastKeyValues is a Cache subclass whose __getitem__ returns a
         # sentinel tensor, so TF's default Falcon prepare_inputs_for_generation crashes at
         # past_key_values[0][0].shape[2]. We reimplement the same logic but Cache-aware.
@@ -199,9 +203,9 @@ class DistributedFalconForCausalLM(DefaultRevisionMixin, FromPretrainedMixin, Re
         model_inputs.update(
             {
                 "position_ids": position_ids,
-                "past_key_values": past_key_values,
                 "use_cache": kwargs.get("use_cache"),
                 "attention_mask": attention_mask,
+                **generation_cache_model_inputs(past_key_values),
             }
         )
         return model_inputs

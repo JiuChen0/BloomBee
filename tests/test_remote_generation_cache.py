@@ -34,7 +34,7 @@ def test_mixtral_generate_uses_remote_cache_and_resumes(monkeypatch, local_remot
     forwarded = []
 
     def record_forward(module, args, kwargs):
-        cache = kwargs["past_key_values"]
+        cache = kwargs.get("cache", kwargs.get("past_key_values"))
         assert isinstance(cache, RemotePastKeyValues)
         assert cache.get_seq_length() == session.position
         forwarded.append(kwargs["input_ids"].clone())
@@ -81,7 +81,7 @@ def test_generate_cache_injection_respects_legacy_support_flag(support):
         model._supports_cache_class = support
     session = SimpleNamespace(position=7, output_ids=None)
     model.generate(torch.tensor([[3, 4]]), session=session)
-    cache = model.captured_kwargs.get("past_key_values")
+    cache = model.captured_kwargs.get("cache", model.captured_kwargs.get("past_key_values"))
     if support is False:
         assert cache is None
     else:
@@ -95,4 +95,5 @@ def test_generate_preserves_explicit_cache():
     cache.update_seen(7)
     session = SimpleNamespace(position=7, output_ids=None)
     model.generate(torch.tensor([[3, 4]]), session=session, past_key_values=cache)
-    assert model.captured_kwargs["past_key_values"] is cache
+    captured = model.captured_kwargs.get("cache", model.captured_kwargs.get("past_key_values"))
+    assert captured is cache

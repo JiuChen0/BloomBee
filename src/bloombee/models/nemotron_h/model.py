@@ -2,7 +2,7 @@ from typing import Optional
 
 import torch
 import torch.nn as nn
-from transformers.modeling_outputs import BaseModelOutputWithPast
+from transformers.modeling_outputs import MoeModelOutputWithPast
 from transformers.models.nemotron_h import (
     NemotronHForCausalLM,
     NemotronHModel,
@@ -17,6 +17,7 @@ from bloombee.client.remote_generation import RemoteGenerationMixin, RemotePastK
 from bloombee.client.remote_sequential import RemoteSequential
 from bloombee.models.nemotron_h.config import DistributedNemotronHConfig
 from bloombee.utils.auto_config import DefaultRevisionMixin
+from bloombee.utils.cache_compat import resolve_remote_cache
 from bloombee.utils.hivemind_compat import DHT, get_logger
 
 logger = get_logger(__name__)
@@ -85,8 +86,10 @@ class DistributedNemotronHModel(
         output_hidden_states: Optional[bool] = None,
         return_dict: Optional[bool] = None,
         cache_position: Optional[torch.LongTensor] = None,
+        cache: Optional[RemotePastKeyValues] = None,
         **kwargs,
     ):
+        past_key_values = resolve_remote_cache(past_key_values, cache, kwargs)
         if input_ids is not None and inputs_embeds is not None:
             raise ValueError(
                 "You cannot specify both input_ids and inputs_embeds at the same time"
@@ -157,7 +160,7 @@ class DistributedNemotronHModel(
         hidden_states = self.norm_f(hidden_states)
         hidden_states = hidden_states.view(output_shape)
 
-        return BaseModelOutputWithPast(
+        return MoeModelOutputWithPast(
             last_hidden_state=hidden_states,
             past_key_values=past_key_values,
             hidden_states=None,

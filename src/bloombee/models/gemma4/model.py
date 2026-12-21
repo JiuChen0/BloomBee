@@ -31,6 +31,7 @@ from bloombee.client.remote_generation import RemoteGenerationMixin, RemotePastK
 from bloombee.client.remote_sequential import RemoteSequential
 from bloombee.models.gemma4.config import DistributedGemma4Config
 from bloombee.utils.auto_config import DefaultRevisionMixin
+from bloombee.utils.cache_compat import generation_cache_model_inputs, resolve_remote_cache
 
 logger = get_logger(__name__)
 
@@ -130,7 +131,14 @@ class DistributedGemma4Model(DefaultRevisionMixin, FromPretrainedMixin, PTuneMix
         return_dict: Optional[bool] = None,
         cache_position: Optional[torch.LongTensor] = None,
         per_layer_inputs: Optional[torch.Tensor] = None,
+        cache: Optional[RemotePastKeyValues] = None,
+        logits_to_keep: Optional[int] = None,
+        **kwargs,
     ):
+        # Transformers 5 Gemma4ForCausalLM.forward always passes logits_to_keep
+        # into the text model. The distributed client computes full hidden
+        # states; CausalLM slices logits after this returns.
+        past_key_values = resolve_remote_cache(past_key_values, cache, kwargs)
         if input_ids is not None and inputs_embeds is not None:
             raise ValueError("You cannot specify both input_ids and inputs_embeds at the same time")
         elif input_ids is not None:
@@ -239,8 +247,9 @@ class DistributedGemma4ForCausalLM(FromPretrainedMixin, RemoteGenerationMixin, _
         self.post_init()
 
     def prepare_inputs_for_generation(
-        self, input_ids, past_key_values=None, attention_mask=None, inputs_embeds=None, **kwargs
+        self, input_ids, past_key_values=None, attention_mask=None, inputs_embeds=None, cache=None, **kwargs
     ) -> dict:
+        past_key_values = resolve_remote_cache(past_key_values, cache, kwargs)
         # Same rationale as Qwen3 / Llama override: TF 5.x's default
         # prepare_inputs_for_generation does prefill-shaped work every step.
         if past_key_values is not None:
@@ -286,9 +295,9 @@ class DistributedGemma4ForCausalLM(FromPretrainedMixin, RemoteGenerationMixin, _
         model_inputs.update(
             {
                 "position_ids": position_ids,
-                "past_key_values": past_key_values,
                 "use_cache": kwargs.get("use_cache"),
                 "attention_mask": attention_mask,
+                **generation_cache_model_inputs(past_key_values),
             }
         )
         return model_inputs
