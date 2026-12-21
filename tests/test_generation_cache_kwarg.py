@@ -99,7 +99,10 @@ def test_llama_forward_accepts_transformers_cache_kwarg(monkeypatch):
     cache = RemotePastKeyValues()
     with model.layers.use_session(session):
         outputs = model(torch.tensor([[1, 2, 3]]), cache=cache, use_cache=True)
-    assert outputs.cache is cache or outputs.past_key_values is cache
+    returned_cache = getattr(outputs, "cache", None)
+    if returned_cache is None:
+        returned_cache = getattr(outputs, "past_key_values", None)
+    assert returned_cache is cache
     assert session.position == 3
 
 
